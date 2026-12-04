@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Um modelo compartimental SEIR–SEI para avaliar o controle vetorial da dengue</title>
+<style>
+  @page { size: A4; margin: 20mm 19mm; }
+  body { font: 10pt/1.42 Georgia, "Times New Roman", serif; color: #111; margin: 0; text-align: justify; hyphens: auto; }
+  h1 { font: bold 18pt/1.2 Helvetica, Arial, sans-serif; text-align: left; margin: 0 0 8pt; hyphens: none; }
+  h2 { font: bold 11.5pt Helvetica, Arial, sans-serif; margin: 13pt 0 4pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  .autor { font: 10pt Helvetica, Arial, sans-serif; text-align: left; margin-bottom: 2pt; }
+  .afil { font: 8.5pt Helvetica, Arial, sans-serif; color: #444; text-align: left; margin-bottom: 10pt; }
+  .resumo { border-top: 1.5pt solid #111; border-bottom: .5pt solid #999; padding: 7pt 0; margin-bottom: 8pt; font-weight: bold; font-size: 9.6pt; }
+  .eq { text-align: center; font-style: italic; margin: 3pt 0; white-space: nowrap; }
+  .eq .n, .n { font-style: normal; }
+  .eqs { margin: 6pt 0 8pt; break-inside: avoid; }
+  figure { margin: 9pt 0; break-inside: avoid; }
+  figure img { width: 88%; display: block; margin: 0 auto; }
+  figcaption, caption { font: 8.6pt/1.35 Helvetica, Arial, sans-serif; text-align: left; margin-top: 4pt; }
+  table { border-collapse: collapse; width: 100%; font: 8.8pt Helvetica, Arial, sans-serif; margin: 8pt 0 10pt; break-inside: avoid; }
+  caption { caption-side: top; margin-bottom: 4pt; }
+  th, td { text-align: left; padding: 2.5pt 6pt 2.5pt 0; border-bottom: .5pt solid #ccc; }
+  th { border-bottom: 1pt solid #111; border-top: 1pt solid #111; }
+  td.v { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  ol.refs { font-size: 8.6pt; padding-left: 16pt; text-align: left; }
+  ol.refs li { margin-bottom: 2pt; }
+  a { color: #1757ac; text-decoration: none; word-break: break-all; }
+  i.v { font-style: italic; }
+</style>
+</head>
+<body>
+
+<h1>Um modelo compartimental SEIR–SEI para avaliar o controle vetorial da dengue</h1>
+<div class="autor">Mateus Marinho</div>
+<div class="afil">Bacharelado em Sistemas de Informação, Universidade Federal Rural de Pernambuco (UFRPE), Recife, Brasil.<br>
+Disciplina 06280 – Mathematical-Computational Modeling Applied to Epidemiology, 2026.2.
+Código-fonte: <a href="https://github.com/notmarinho/dengue-seir-sei">https://github.com/notmarinho/dengue-seir-sei</a></div>
+
+<div class="resumo">
+A dengue é a arbovirose de maior incidência no mundo e não é transmitida de pessoa a pessoa, mas por mosquitos
+<i>Aedes aegypti</i>; por isso, modelos SIR clássicos não a descrevem diretamente. Este trabalho implementa, em
+Python, um modelo compartimental hospedeiro–vetor (SEIR para humanos, SEI para mosquitos), resolvido
+numericamente por Runge–Kutta, e o utiliza para responder a uma pergunta prática: quanto e quando é preciso
+reduzir a população de mosquitos para conter uma epidemia? Com parâmetros dentro das faixas da literatura, em
+uma cidade de 1,5 milhão de habitantes, obtemos R<sub>0</sub> = 1,56 e uma taxa de ataque de 85,5&nbsp;% na ausência
+de controle. O modelo prevê um limiar: eliminar 75&nbsp;% dos criadouros desde o início impede a epidemia, enquanto
+eliminar 50&nbsp;%, abaixo do valor crítico de 59&nbsp;%, não a impede, mas reduz a taxa de ataque para 33,6&nbsp;% e adia o
+pico em mais de dois anos. O momento também importa: os mesmos 75&nbsp;% aplicados 60 dias antes do pico ainda deixam
+38&nbsp;% da população infectada. O código é curto, aberto e reprodutível, e serve como ferramenta didática e de
+exploração de cenários.
+</div>
+
+<h2>Introdução</h2>
+<p>Estima-se que ocorram cerca de 390 milhões de infecções por dengue por ano no mundo, das quais 96 milhões
+com manifestação clínica<sup>1</sup>. Em 2024, a Região das Américas ultrapassou, já em abril, o seu recorde
+anual anterior de casos, e o Brasil foi o país com mais notificações: mais de 6 milhões de casos suspeitos até
+30 de abril<sup>2</sup>. Enquanto a vacinação não alcança cobertura ampla, o controle do vetor, em especial a
+eliminação de criadouros, segue como ferramenta central de saúde pública. Decidir <em>quanto</em> esforço de
+controle é necessário e <em>quando</em> aplicá-lo é um problema quantitativo, e é aí que a modelagem
+matemático-computacional se torna útil.</p>
+<p>Modelos compartimentais dividem a população em classes segundo o estado da infecção e descrevem os fluxos
+entre elas por equações diferenciais ordinárias (EDOs), tradição iniciada por Kermack e McKendrick<sup>3</sup>
+e hoje base da epidemiologia matemática<sup>4</sup>. Na dengue, a transmissão exige dois saltos
+(humano → mosquito → humano) e dois períodos de incubação, o intrínseco (no humano) e o extrínseco (no
+mosquito). Modelos hospedeiro–vetor que acoplam uma população humana a uma de mosquitos foram propostos para a
+dengue por Newton e Reiter<sup>5</sup> e analisados matematicamente por Esteva e Vargas<sup>6</sup>.</p>
+<p>Este artigo descreve uma implementação compacta desse tipo de modelo e uma análise de seus parâmetros. A
+relevância do código está em três pontos: (i) ele torna explícito o mecanismo de transmissão vetorial, que os
+modelos SIR/SEIR dos capítulos introdutórios<sup>4</sup> omitem; (ii) permite simular intervenções sobre o
+vetor variando sua intensidade e seu momento de início; e (iii) é pequeno (um único arquivo), verificável
+(possui autoteste) e reprodutível (um comando regenera todas as figuras e números deste texto).</p>
+
+<h2>Modelo</h2>
+<p>A população humana, de tamanho constante <i class="v">N<sub>h</sub></i>, é dividida em suscetíveis
+(<i class="v">S<sub>h</sub></i>), expostos (<i class="v">E<sub>h</sub></i>, infectados ainda não infecciosos),
+infecciosos (<i class="v">I<sub>h</sub></i>) e recuperados (<i class="v">R<sub>h</sub></i>, imunes ao sorotipo
+circulante). As fêmeas de <i>Aedes aegypti</i> são divididas em suscetíveis (<i class="v">S<sub>v</sub></i>),
+expostas (<i class="v">E<sub>v</sub></i>) e infecciosas (<i class="v">I<sub>v</sub></i>); o mosquito não se
+recupera, permanecendo infeccioso até morrer. Cada mosquito pica <i class="v">b</i> vezes por dia; uma picada
+de mosquito infeccioso infecta o humano com probabilidade <i class="v">β<sub>h</sub></i>, e uma picada em
+humano infeccioso infecta o mosquito com probabilidade <i class="v">β<sub>v</sub></i>. As forças de infecção
+são <i class="v">λ<sub>h</sub> = bβ<sub>h</sub>I<sub>v</sub>/N<sub>h</sub></i> e
+<i class="v">λ<sub>v</sub> = bβ<sub>v</sub>I<sub>h</sub>/N<sub>h</sub></i>, e o sistema é:</p>
+
+<div class="eqs">
+<p class="eq">dS<sub>h</sub>/dt = μ<sub>h</sub>N<sub>h</sub> − λ<sub>h</sub>S<sub>h</sub> − μ<sub>h</sub>S<sub>h</sub>
+ &emsp;&emsp; dS<sub>v</sub>/dt = Λ<sub>v</sub>(t) − λ<sub>v</sub>S<sub>v</sub> − μ<sub>v</sub>S<sub>v</sub></p>
+<p class="eq">dE<sub>h</sub>/dt = λ<sub>h</sub>S<sub>h</sub> − (σ<sub>h</sub> + μ<sub>h</sub>)E<sub>h</sub>
+ &emsp;&emsp; dE<sub>v</sub>/dt = λ<sub>v</sub>S<sub>v</sub> − (σ<sub>v</sub> + μ<sub>v</sub>)E<sub>v</sub></p>
+<p class="eq">dI<sub>h</sub>/dt = σ<sub>h</sub>E<sub>h</sub> − (γ + μ<sub>h</sub>)I<sub>h</sub>
+ &emsp;&emsp; dI<sub>v</sub>/dt = σ<sub>v</sub>E<sub>v</sub> − μ<sub>v</sub>I<sub>v</sub></p>
+<p class="eq">dR<sub>h</sub>/dt = γI<sub>h</sub> − μ<sub>h</sub>R<sub>h</sub>
+ &emsp;&emsp; Λ<sub>v</sub>(t) = μ<sub>v</sub>mN<sub>h</sub>[1 − c·H(t − t<sub>c</sub>)] &emsp;<span class="n">(1)</span></p>
+</div>
+
+<p>O recrutamento de mosquitos <i class="v">Λ<sub>v</sub></i> mantém, sem intervenção, <i class="v">m</i>
+mosquitos por pessoa. O controle vetorial é representado pela eliminação de uma fração <i class="v">c</i> dos
+criadouros a partir do dia <i class="v">t<sub>c</sub></i> (<i class="v">H</i> é a função degrau), o que reduz o
+recrutamento e faz a população de mosquitos decair para <i class="v">(1 − c)mN<sub>h</sub></i> na escala de
+tempo da vida do vetor. Pelo método da matriz de próxima geração<sup>7</sup>, o número básico de reprodução é
+a média geométrica dos dois saltos de transmissão:</p>
+
+<p class="eq">R<sub>0</sub><sup>2</sup> = [ bβ<sub>v</sub>m / (γ + μ<sub>h</sub>) ] · [ σ<sub>h</sub> / (σ<sub>h</sub> + μ<sub>h</sub>) ]
+ · [ bβ<sub>h</sub> / μ<sub>v</sub> ] · [ σ<sub>v</sub> / (σ<sub>v</sub> + μ<sub>v</sub>) ] &emsp;<span class="n">(2)</span></p>
+
+<p>Os dois primeiros fatores dão o número de mosquitos infectados por um humano infectado; os dois últimos, o
+número de humanos infectados por um mosquito infectado, já multiplicado pela fração
+<i class="v">σ<sub>v</sub>/(σ<sub>v</sub> + μ<sub>v</sub>)</i> de mosquitos que sobrevive à incubação
+extrínseca. Há epidemia se, e somente se, <span class="n">R<sub>0</sub> &gt; 1</span>. Como
+<i class="v">R<sub>0</sub><sup>2</sup></i> é proporcional a <i class="v">m</i>, a fração crítica de
+criadouros a eliminar é <i class="v">c* = 1 − 1/R<sub>0</sub><sup>2</sup></i>.</p>
+
+<table>
+<caption><b>Tabela 1.</b> Parâmetros do cenário-base. Os valores são ilustrativos, escolhidos dentro das faixas
+compiladas em uma revisão sistemática de modelos de dengue<sup>8</sup> e em uma análise dos períodos de
+incubação<sup>9</sup>; não foram ajustados a dados de notificação.</caption>
+<tr><th>Símbolo</th><th>Significado</th><th>Valor</th><th>Faixa na literatura</th></tr>
+<tr><td><i>N<sub>h</sub></i></td><td>População humana (ordem de grandeza do Recife)</td><td class="v">1,5 × 10<sup>6</sup></td><td>suposição</td></tr>
+<tr><td><i>1/μ<sub>h</sub></i></td><td>Expectativa de vida humana</td><td class="v">70 anos</td><td class="v">50–70 anos<sup>8</sup></td></tr>
+<tr><td><i>b</i></td><td>Picadas por mosquito por dia</td><td class="v">0,5</td><td class="v">0,3–1<sup>8</sup></td></tr>
+<tr><td><i>β<sub>h</sub></i></td><td>Probabilidade de transmissão por picada, mosquito → humano</td><td class="v">0,4</td><td class="v">0,1–0,75<sup>8</sup></td></tr>
+<tr><td><i>β<sub>v</sub></i></td><td>Probabilidade de transmissão por picada, humano → mosquito</td><td class="v">0,6</td><td class="v">0,5–1<sup>8</sup></td></tr>
+<tr><td><i>1/σ<sub>h</sub></i></td><td>Incubação intrínseca (humano)</td><td class="v">5,5 dias</td><td class="v">média 5,9; 95&nbsp;% entre 3 e 10<sup>9</sup></td></tr>
+<tr><td><i>1/γ</i></td><td>Período infeccioso humano</td><td class="v">5 dias</td><td class="v">3–14 dias<sup>8</sup></td></tr>
+<tr><td><i>1/σ<sub>v</sub></i></td><td>Incubação extrínseca (mosquito)</td><td class="v">10 dias</td><td class="v">8–12 dias<sup>8</sup></td></tr>
+<tr><td><i>1/μ<sub>v</sub></i></td><td>Vida média do mosquito</td><td class="v">14 dias</td><td class="v">4–50 dias<sup>8</sup></td></tr>
+<tr><td><i>m</i></td><td>Mosquitos fêmeas por pessoa</td><td class="v">1,0</td><td>parâmetro livre (Fig.&nbsp;2)</td></tr>
+</table>
+
+<p><b>Implementação.</b> O sistema (1) foi implementado em Python no arquivo <code>dengue.py</code> e integrado
+com o método de Runge–Kutta explícito de ordem 5(4) (<code>solve_ivp</code>, método RK45) da biblioteca
+SciPy<sup>10</sup>, com tolerância relativa de 10<sup>−8</sup> e passo máximo de 1 dia, para que o integrador
+não salte a descontinuidade em <i class="v">t<sub>c</sub></i>. Uma oitava equação acumula as novas infecções
+humanas. As simulações partem de 10 humanos infecciosos em uma população totalmente suscetível e cobrem 10
+anos; chamamos de taxa de ataque final a fração da população infectada nesse período, e as séries temporais
+mostram os dois primeiros anos. Antes de qualquer simulação o programa executa um autoteste que compara a
+equação (2) com o raio espectral da matriz de próxima geração calculado numericamente e verifica a conservação
+da população humana, a não negatividade dos compartimentos e o comportamento de limiar (epidemia com
+R<sub>0</sub> &gt; 1, extinção com R<sub>0</sub> &lt; 1). As figuras foram geradas com
+Matplotlib<sup>11</sup>.</p>
+
+<h2>Análise</h2>
+<p><b>Cenário-base.</b> Com os parâmetros da Tabela 1, a equação (2) fornece R<sub>0</sub> = 1,56
+(R<sub>0</sub><sup>2</sup> = 2,45). A epidemia cresce lentamente a partir dos 10 casos iniciais, atinge o pico
+no dia 345, com cerca de 52 mil pessoas simultaneamente infecciosas (3,47&nbsp;% da população), e termina com
+85,5&nbsp;% da população infectada (Fig.&nbsp;1a). A prevalência entre os mosquitos acompanha a humana com atraso,
+consequência da incubação extrínseca, e alcança 7,1&nbsp;% (Fig.&nbsp;1b). O dia do pico depende do número inicial de
+casos (dia 413 com 1 caso, dia 277 com 100), mas a altura do pico e a taxa de ataque não; por isso os tempos
+abaixo devem ser lidos em relação ao pico.</p>
+
+<figure>
+<img src="figuras/fig1_epidemia.png" alt="Dinâmica do cenário-base">
+<figcaption><b>Figura 1. Dinâmica do cenário-base.</b> <b>a</b>, Frações da população humana em cada
+compartimento. <b>b</b>, Prevalência de humanos e de mosquitos infecciosos, cada uma como porcentagem da
+respectiva população.</figcaption>
+</figure>
+
+<p><b>Sensibilidade de R<sub>0</sub> aos parâmetros.</b> A elasticidade de R<sub>0</sub>, isto é, sua variação
+percentual para 1&nbsp;% de variação em um parâmetro, é 1,0 para a taxa de picadas <i class="v">b</i>, −0,71 para a
+mortalidade do mosquito <i class="v">μ<sub>v</sub></i>, 0,5 para <i class="v">β<sub>h</sub></i>,
+<i class="v">β<sub>v</sub></i> e <i class="v">m</i>, −0,5 para a taxa de recuperação <i class="v">γ</i>, 0,21
+para <i class="v">σ<sub>v</sub></i> e praticamente nula para <i class="v">σ<sub>h</sub></i>. Por ponto
+percentual, portanto, reduzir o contato entre humanos e mosquitos ou a sobrevivência do mosquito adulto tem
+mais efeito sobre R<sub>0</sub> do que reduzir a densidade de mosquitos. A mortalidade pesa mais que a densidade
+porque, além de encurtar o período em que o mosquito transmite, diminui a fração que sobrevive à incubação
+extrínseca.</p>
+
+<p><b>Densidade de mosquitos.</b> A Fig.&nbsp;2 varia o número de mosquitos por pessoa, o parâmetro mais incerto e
+aquele sobre o qual a eliminação de criadouros atua. R<sub>0</sub> cresce com a raiz quadrada de
+<i class="v">m</i> e cruza o limiar em <i class="v">m</i> ≈ 0,41. Abaixo desse valor a taxa de ataque é nula;
+logo acima, cresce abruptamente: 33,6&nbsp;% em <i class="v">m</i> = 0,5, 85,5&nbsp;% em <i class="v">m</i> = 1 e 98,4&nbsp;%
+em <i class="v">m</i> = 2. Pequenas diferenças de infestação perto do limiar separam, portanto, a ausência de
+transmissão de uma grande epidemia.</p>
+
+<figure>
+<img src="figuras/fig2_sensibilidade.png" alt="Sensibilidade à densidade de mosquitos">
+<figcaption><b>Figura 2. Sensibilidade à densidade de mosquitos.</b> <b>a</b>, Número básico de reprodução,
+equação (2). <b>b</b>, Taxa de ataque final, obtida por simulação para 40 valores de <i>m</i> entre 0,1 e
+4.</figcaption>
+</figure>
+
+<p><b>Controle desde o início.</b> Para o cenário-base, a fração crítica é <i class="v">c*</i> = 59&nbsp;%.
+Eliminar 25&nbsp;% dos criadouros desde o dia 0 reduz a taxa de ataque final de 85,5&nbsp;% para 71,5&nbsp;%. Eliminar 50&nbsp;%,
+ainda abaixo de <i class="v">c*</i> (R<sub>0</sub> = 1,11), não impede a epidemia, mas a reduz para 33,6&nbsp;% e
+adia o pico do dia 345 para o dia 1233, com prevalência máxima de 0,28&nbsp;% em vez de 3,47&nbsp;%. Eliminar 75&nbsp;%
+(R<sub>0</sub> = 0,78) impede a epidemia.</p>
+<p><b>Controle com a epidemia em curso.</b> Na prática a intervenção começa depois dos primeiros casos. A
+Fig.&nbsp;3a mostra a eliminação de 25&nbsp;%, 50&nbsp;% e 75&nbsp;% dos criadouros iniciada no dia 285, 60 dias antes do pico. O
+pico cai de 3,47&nbsp;% para 2,66&nbsp;%, 2,22&nbsp;% e 2,06&nbsp;%, e a taxa de ataque final, de 85,5&nbsp;% para 74,7&nbsp;%, 56,4&nbsp;% e
+38,2&nbsp;%, respectivamente. Mesmo a intervenção mais intensa, tardia, deixa mais de um terço da população
+infectada, porque os mosquitos já infectados continuam transmitindo e a população de vetores leva semanas
+para decair. A Fig.&nbsp;3b varia o dia de início. Com 75&nbsp;%, intervir até o dia 200 mantém a taxa de ataque abaixo
+de 5&nbsp;%; a partir daí cada 20 dias de atraso custam de 4 a 13 pontos percentuais, e começar no dia 300 já
+resulta em 47,7&nbsp;%. Com 25&nbsp;% e 50&nbsp;%, o resultado praticamente não muda enquanto a intervenção começa até o dia
+160 (71,6&nbsp;% e 34,5&nbsp;%) e se aproxima do cenário sem controle quando ela chega perto do pico.</p>
+
+<figure>
+<img src="figuras/fig3_controle.png" alt="Efeito do controle vetorial">
+<figcaption><b>Figura 3. Efeito do controle vetorial.</b> <b>a</b>, Humanos infecciosos quando uma fração dos
+criadouros é eliminada a partir do dia 285 (linha pontilhada). <b>b</b>, Taxa de ataque final em função do dia
+de início do controle, para 25&nbsp;%, 50&nbsp;% e 75&nbsp;% dos criadouros eliminados.</figcaption>
+</figure>
+
+<h2>Considerações</h2>
+<p>O modelo reproduz, com sete equações, três resultados de interesse prático. Primeiro, existe um limiar de
+controle: abaixo de <i class="v">c*</i>, a eliminação de criadouros reduz e adia a epidemia, mas não a evita;
+acima, evita-a, desde que comece cedo. Segundo, o momento importa tanto quanto a intensidade: a mesma
+intervenção que impede a epidemia quando iniciada cedo deixa 38&nbsp;% de infectados se iniciada 60 dias antes do
+pico, quando a epidemia ainda está em ascensão. Terceiro, a densidade de mosquitos não é a alavanca mais
+eficiente: por ponto percentual, R<sub>0</sub> responde mais à taxa de picadas e à mortalidade do mosquito
+adulto.</p>
+<p>As limitações são as de um modelo deliberadamente simples. Os parâmetros não foram ajustados a dados; a
+população é homogênea e totalmente suscetível, o que superestima a taxa de ataque em cidades com imunidade
+prévia; há um único sorotipo, sem imunidade cruzada nem agravamento em infecções secundárias; a densidade de
+mosquitos não varia com chuva e temperatura, de modo que o modelo não reproduz a sazonalidade observada; e o
+modelo é determinístico, ignorando a chance de extinção ao acaso quando há poucos casos. Os números devem ser
+lidos como comportamento qualitativo, não como previsão para o Recife. Extensões naturais são tornar
+<i class="v">m</i> sazonal, ajustar o modelo às séries de notificação do SINAN e incluir estrutura espacial,
+por exemplo com autômatos celulares.</p>
+
+<h2>Disponibilidade de código e uso de IA</h2>
+<p>O código-fonte, as figuras, os resultados numéricos (<code>resultados.json</code>) e este texto estão em
+<a href="https://github.com/notmarinho/dengue-seir-sei">https://github.com/notmarinho/dengue-seir-sei</a>.
+O comando <code>python dengue.py</code> regenera todos os números e figuras. O código e a redação foram
+produzidos com o auxílio de um assistente de IA (Claude, da Anthropic, via Claude Code); os prompts utilizados
+estão em <a href="https://github.com/notmarinho/dengue-seir-sei/blob/main/PROMPTS.md">PROMPTS.md</a>, no mesmo
+repositório. O autor revisou o código, os resultados e o texto.</p>
+
+<h2>Referências</h2>
+<ol class="refs">
+<li>Bhatt, S. <i>et al.</i> The global distribution and burden of dengue. <i>Nature</i> <b>496</b>, 504–507 (2013).</li>
+<li>World Health Organization. Dengue – Global situation. <i>Disease Outbreak News</i> (30 de maio de 2024). <a href="https://www.who.int/emergencies/disease-outbreak-news/item/2024-DON518">https://www.who.int/emergencies/disease-outbreak-news/item/2024-DON518</a></li>
+<li>Kermack, W. O. &amp; McKendrick, A. G. A contribution to the mathematical theory of epidemics. <i>Proc. R. Soc. Lond. A</i> <b>115</b>, 700–721 (1927).</li>
+<li>Keeling, M. J. &amp; Rohani, P. <i>Modeling Infectious Diseases in Humans and Animals</i> (Princeton Univ. Press, 2008).</li>
+<li>Newton, E. A. C. &amp; Reiter, P. A model of the transmission of dengue fever with an evaluation of the impact of ultra-low volume (ULV) insecticide applications on dengue epidemics. <i>Am. J. Trop. Med. Hyg.</i> <b>47</b>, 709–720 (1992).</li>
+<li>Esteva, L. &amp; Vargas, C. Analysis of a dengue disease transmission model. <i>Math. Biosci.</i> <b>150</b>, 131–151 (1998).</li>
+<li>van den Driessche, P. &amp; Watmough, J. Reproduction numbers and sub-threshold endemic equilibria for compartmental models of disease transmission. <i>Math. Biosci.</i> <b>180</b>, 29–48 (2002).</li>
+<li>Andraud, M., Hens, N., Marais, C. &amp; Beutels, P. Dynamic epidemiological models for dengue transmission: a systematic review of structural approaches. <i>PLoS ONE</i> <b>7</b>, e49085 (2012).</li>
+<li>Chan, M. &amp; Johansson, M. A. The incubation periods of dengue viruses. <i>PLoS ONE</i> <b>7</b>, e50972 (2012).</li>
+<li>Virtanen, P. <i>et al.</i> SciPy 1.0: fundamental algorithms for scientific computing in Python. <i>Nat. Methods</i> <b>17</b>, 261–272 (2020).</li>
+<li>Hunter, J. D. Matplotlib: a 2D graphics environment. <i>Comput. Sci. Eng.</i> <b>9</b>, 90–95 (2007).</li>
+</ol>
+
+</body>
+</html>
